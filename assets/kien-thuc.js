@@ -2285,8 +2285,396 @@
     return { destroy: function () { cancelAnimationFrame(raf); player.destroy(); } };
   }
 
+  /* =========================================================
+     SƠ ĐỒ 8 — Bộ cộng đầy đủ (full adder) tả bằng ba architecture: hành vi, luồng dữ liệu, cấu trúc.
+       T tính theo tổ hợp đầu vào: ô k = [k, k + 1) ứng với (a, b, cin) = bit 2, 1, 0 của k.
+     ========================================================= */
+  function mountFa3(host) {
+    var X0 = 110, P = 630 / 8;
+    var tx = function (t) { return X0 + t * P; };
+    var LANES = [['a', 276, 'data'], ['b', 302, 'data'], ['cin', 328, 'data'], ['sum', 358, 'miso'], ['cout', 384, 'miso']];   // [tên, y mức 1, màu]; mức 0 = y + 14
+    var ARCH = ['behavioral', 'dataflow', 'structure'];
+    var cfgArch = 'dataflow';
+    var T = 0, t0 = 0, t1 = 0, tk = 0, man = -1;         // man ≥ 0: tổ hợp người đọc tự bật (dừng trình diễn)
+    var fa = function (k) {
+      var a = (k >> 2) & 1, b = (k >> 1) & 1, c = k & 1, x1 = a ^ b, x2 = x1 & c, x3 = a & b;
+      return { a: a, b: b, c: c, t1: x1, t2: x2, t3: x3, s: x1 ^ c, co: x2 | x3, n: a + b + c };
+    };
+    var ROWS = ['if    0 số 1 → s=0 c=0', 'elsif 1 số 1 → s=1 c=0', 'elsif 2 số 1 → s=0 c=1', 'elsif 3 số 1 → s=1 c=1'];
+    var gate = function (x, y, w, hgt, inst, kind) {
+      return '<rect class="np-gate" x="' + x + '" y="' + y + '" width="' + w + '" height="' + hgt + '" rx="5"/>' +
+        '<text class="np-t-dim" x="' + (x + w / 2) + '" y="' + (y + 14) + '" text-anchor="middle" style="font-size:10px">' + inst + '</text>' +
+        '<text class="np-codet" x="' + (x + w / 2) + '" y="' + (y + 29) + '" text-anchor="middle" style="font-size:11px">' + kind + '</text>';
+    };
+    var net = function (name, d) { return '<path class="np-fanet" data-net="' + name + '" d="' + d + '"/>'; };
+    var panel = function (x, w, arch, vn) {
+      return '<rect class="np-box-r np-archbox" data-arch="' + arch + '" x="' + x + '" y="56" width="' + w + '" height="194" rx="12"/>' +
+        '<text class="np-t-strong" x="' + (x + 12) + '" y="78">' + arch + '</text>' +
+        '<text class="np-t-dim" x="' + (x + w - 12) + '" y="78" text-anchor="end">' + vn + '</text>' +
+        '<text class="np-cfgtag" data-tag="' + arch + '" x="' + (x + w - 12) + '" y="244" text-anchor="end">● đang được cấu hình</text>';
+    };
+    var rows = '';
+    ROWS.forEach(function (r, i) {
+      rows += '<rect class="np-brow" data-row="' + i + '" x="26" y="' + (124 + i * 26) + '" width="196" height="22" rx="4"/>' +
+        '<text class="np-codet" x="32" y="' + (139 + i * 26) + '">' + r + '</text>';
+    });
+    var heads = '', labs = '';
+    for (var k0 = 0; k0 < 8; k0++) heads += '<text class="np-t-dim" x="' + tx(k0 + 0.5).toFixed(1) + '" y="268" text-anchor="middle" style="font-size:10px">' + ((k0 >> 2) & 1) + ((k0 >> 1) & 1) + (k0 & 1) + '</text>';
+    LANES.forEach(function (l) { labs += '<text class="np-sigt-' + l[2] + '" x="20" y="' + (l[1] + 12) + '">' + l[0] + '</text>'; });
+
+    host.insertAdjacentHTML('beforeend',
+      '<div class="np-stage"><svg class="np-svg" viewBox="0 0 760 416" role="img" aria-label="Bộ cộng đầy đủ một bit tả bằng ba kiến trúc VHDL: hành vi, luồng dữ liệu và cấu trúc cổng; bên dưới là giản đồ thời gian của a, b, cin, sum, cout qua tám tổ hợp">' +
+        '<text class="np-t-strong" data-val="st1" x="20" y="22"></text><text data-val="st2" x="20" y="42"></text>' +
+        // khung 1: hành vi
+        panel(20, 208, 'behavioral', 'hành vi') +
+        '<text class="np-codet" x="32" y="100">process (a, b, cin)</text><text class="np-codev" data-val="beh" x="32" y="116"></text>' + rows +
+        '<text class="np-codet" x="32" y="236">end process;</text>' +
+        // khung 2: luồng dữ liệu
+        panel(238, 248, 'dataflow', 'luồng dữ liệu') +
+        '<text class="np-codet" x="250" y="104">sum &lt;= a xor b xor cin;</text><text class="np-codev" data-val="ds" x="286" y="124"></text>' +
+        '<text class="np-codet" x="250" y="156">cout &lt;= (a and b) or</text><text class="np-codet" x="308" y="174">(cin and (a xor b));</text>' +
+        '<text class="np-codev" data-val="dc1" x="286" y="194"></text><text class="np-codev" data-val="dc2" x="286" y="212"></text>' +
+        '<text class="np-t-dim" x="250" y="230">đổi thứ tự 2 dòng: vẫn vậy</text>' +
+        // khung 3: cấu trúc (5 cổng u1…u5 nối bằng t1, t2, t3)
+        panel(496, 244, 'structure', 'cấu trúc') +
+        '<g transform="translate(496 70)">' +
+          net('a', 'M28 18 H56 M42 18 V29 a5 5 0 0 1 0 10 V118 H56') +
+          net('b', 'M28 34 H56 M34 34 V134 H56') +
+          net('cin', 'M28 156 H116 V42 H124 M116 90 H124') +
+          net('t1', 'M96 26 H124 M110 26 V74 H124') +
+          net('t3', 'M96 126 H111 a5 5 0 0 1 10 0 H180') +
+          net('t2', 'M164 82 H172 V106 H180') +
+          net('s', 'M164 34 H240') + net('co', 'M210 116 H240') +
+          '<circle class="np-jn" cx="42" cy="18" r="3"/><circle class="np-jn" cx="34" cy="34" r="3"/><circle class="np-jn" cx="110" cy="26" r="3"/><circle class="np-jn" cx="116" cy="90" r="3"/>' +
+          gate(56, 8, 40, 36, 'u1', 'XOR') + gate(124, 16, 40, 36, 'u2', 'XOR') + gate(124, 64, 40, 36, 'u3', 'AND') +
+          gate(56, 108, 40, 36, 'u4', 'AND') + gate(180, 96, 30, 40, 'u5', 'OR') +
+          '<text class="np-sigt-data" x="24" y="22" text-anchor="end">a</text><text class="np-sigt-data" x="24" y="38" text-anchor="end">b</text>' +
+          '<text class="np-sigt-data" x="24" y="160" text-anchor="end">cin</text>' +
+          '<text class="np-sigt-miso" x="240" y="28" text-anchor="end">sum</text><text class="np-sigt-miso" x="240" y="110" text-anchor="end">cout</text>' +
+          '<text class="np-t-dim" x="99" y="20" style="font-size:10px">t1</text><text class="np-t-dim" x="166" y="76" style="font-size:10px">t2</text>' +
+          '<text class="np-t-dim" x="99" y="142" style="font-size:10px">t3</text>' +
+        '</g>' +
+        // giản đồ 8 tổ hợp
+        '<rect class="np-hl" data-el="hl" y="256" width="' + P.toFixed(1) + '" height="152"/>' + heads + labs +
+        '<g data-el="waves"></g>' +
+        '<line class="np-cursor" data-el="cur" y1="256" y2="410"/>' +
+      '</svg></div>' +
+      '<div class="np-legend"><span><i style="--c:var(--np-data)"></i>đầu vào a, b, cin</span><span><i style="--c:var(--np-miso)"></i>đầu ra sum, cout</span>' +
+        '<span><i style="--c:var(--primary)"></i>dây đang ở mức 1 · nhánh if đang chọn</span><span><i style="--c:var(--text-faint)"></i>dây ở mức 0</span></div>');
+
+    var svg = host.querySelector('svg');
+    var q = function (sel) { return svg.querySelector(sel); };
+    var el = {};
+    ['st1', 'st2', 'beh', 'ds', 'dc1', 'dc2'].forEach(function (k) { el[k] = q('[data-val="' + k + '"]'); });
+    el.hl = q('[data-el="hl"]'); el.cur = q('[data-el="cur"]');
+    var rowEls = Array.prototype.slice.call(svg.querySelectorAll('.np-brow'));
+    var netEls = Array.prototype.slice.call(svg.querySelectorAll('.np-fanet'));
+
+    // giản đồ: mỗi tín hiệu là một bậc thang qua 8 ô
+    var wv = '';
+    LANES.forEach(function (l) {
+      var d = '', prev = null;
+      for (var k = 0; k < 8; k++) {
+        var f = fa(k), v = { a: f.a, b: f.b, cin: f.c, sum: f.s, cout: f.co }[l[0]], y = v ? l[1] : l[1] + 14;
+        d += (prev === null ? 'M' + tx(k).toFixed(1) + ' ' + y : prev !== v ? 'V' + y : '') + 'H' + tx(k + 1).toFixed(1);
+        prev = v;
+      }
+      wv += '<path class="np-sig np-sig-' + l[2] + '" d="' + d + '" style="stroke-width:2.4"/>';
+    });
+    q('[data-el="waves"]').innerHTML = wv;
+
+    function combo() { return man >= 0 ? man : Math.max(0, Math.min(7, Math.floor(T))); }
+    function render() {
+      var k = combo(), f = fa(k), x = tx(man >= 0 ? k + 0.5 : Math.min(T, 8));
+      el.cur.setAttribute('x1', x.toFixed(1)); el.cur.setAttribute('x2', x.toFixed(1));
+      el.hl.setAttribute('x', tx(k).toFixed(1));
+      el.st1.textContent = 'a = ' + f.a + ' · b = ' + f.b + ' · cin = ' + f.c + '  →  sum = ' + f.s + ', cout = ' + f.co +
+        '   (' + f.a + ' + ' + f.b + ' + ' + f.c + ' = ' + f.n + ' = ' + f.co + f.s + ' nhị phân)';
+      el.st2.textContent = 'Cấu hình đang dùng architecture ' + cfgArch + ' — đổi kiến trúc nào, kết quả cũng y hệt';
+      el.beh.textContent = '-- a, b, cin có ' + f.n + ' bit 1';
+      rowEls.forEach(function (r, i) { r.classList.toggle('is-on', i === f.n); });
+      el.ds.textContent = '= ' + f.a + ' xor ' + f.b + ' xor ' + f.c + ' = ' + f.s;
+      el.dc1.textContent = '= (' + f.a + ' and ' + f.b + ') or (' + f.c + ' and ' + f.t1 + ')';
+      el.dc2.textContent = '= ' + f.t3 + ' or ' + f.t2 + ' = ' + f.co;
+      var nv = { a: f.a, b: f.b, cin: f.c, t1: f.t1, t2: f.t2, t3: f.t3, s: f.s, co: f.co };
+      netEls.forEach(function (p) { p.classList.toggle('is-1', !!nv[p.dataset.net]); });
+      ARCH.forEach(function (a) {
+        q('.np-archbox[data-arch="' + a + '"]').classList.toggle('is-sel', a === cfgArch);
+        q('[data-tag="' + a + '"]').style.display = a === cfgArch ? '' : 'none';
+      });
+      syncBtns(f);
+    }
+
+    function stepText(k) {
+      var f = fa(k);
+      return (k === 0 ? 'Một entity full_adder, ba architecture. ' : '') + 'a = ' + f.a + ', b = ' + f.b + ', cin = ' + f.c + ' (' + f.n + ' bit 1): ' +
+        'behavioral rơi vào nhánh “' + f.n + ' số 1”; dataflow tính sum = ' + f.a + ' xor ' + f.b + ' xor ' + f.c + ' = ' + f.s +
+        '; structure có t1 = ' + f.t1 + ', t2 = ' + f.t2 + ', t3 = ' + f.t3 + ' nên cout = ' + f.co + '. Cả ba cùng ra sum = ' + f.s + ', cout = ' + f.co + '.' +
+        (k === 7 ? ' Đã thử đủ 8 tổ hợp — đúng cách testbench ở bài 9 kiểm tra một mạch.' : '');
+    }
+    var steps = [];
+    for (var s0 = 0; s0 < 8; s0++) steps.push({ state: { t0: s0, t1: s0 + 1, tk: s0 + 0.5 }, text: stepText(s0), dur: s0 === 0 ? 5600 : 4600 });
+
+    var tryBox = h('div', 'np-try');
+    tryBox.innerHTML =
+      '<span class="np-try-label">Tự thử</span>' +
+      '<div class="np-seg" role="group" aria-label="Đầu vào của full adder">' +
+        ['a', 'b', 'cin'].map(function (n) { return '<button type="button" class="np-btn" data-in="' + n + '" aria-pressed="false">' + n + ' = 0</button>'; }).join('') + '</div>' +
+      '<span class="np-field">Cấu hình dùng</span>' +
+      '<div class="np-seg" role="group" aria-label="Kiến trúc được khai báo cấu hình chọn">' +
+        ARCH.map(function (a) { return '<button type="button" class="np-btn" data-arch="' + a + '">' + a + '</button>'; }).join('') + '</div>';
+    var inBtns = Array.prototype.slice.call(tryBox.querySelectorAll('[data-in]'));
+    var lastBtn = '';
+    function syncBtns(f) {
+      var key = f.a + '' + f.b + f.c + cfgArch;
+      if (key === lastBtn) return;
+      lastBtn = key;
+      [f.a, f.b, f.c].forEach(function (v, i) { inBtns[i].setAttribute('aria-pressed', String(!!v)); inBtns[i].textContent = ['a', 'b', 'cin'][i] + ' = ' + v; });
+      Array.prototype.forEach.call(tryBox.querySelectorAll('[data-arch]'), function (b) { b.setAttribute('aria-pressed', String(b.dataset.arch === cfgArch)); });
+    }
+    function apply(s) {
+      man = -1;
+      t0 = s.t0; t1 = s.t1; tk = s.tk;
+      T = player && player.playing() ? t0 : tk;
+      render();
+    }
+    var player = null;
+    player = createPlayer(host, { steps: steps, apply: apply });
+    host.appendChild(tryBox);
+    render();
+
+    tryBox.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-in], [data-arch]');
+      if (!b) return;
+      if (b.hasAttribute('data-arch')) { cfgArch = b.dataset.arch; render(); return; }
+      var k = combo(), bit = { a: 4, b: 2, cin: 1 }[b.dataset.in];
+      man = k ^ bit;
+      render();
+      player.manual(stepText(man));
+    });
+
+    var raf = 0;
+    function frame() {
+      raf = requestAnimationFrame(frame);
+      if (!player.visible() || man >= 0) return;
+      var pr = player.progress();
+      var nt = !player.playing() && pr === 0 ? tk : t0 + (t1 - t0) * pr;
+      if (nt === T) return;
+      T = nt;
+      render();
+    }
+    raf = requestAnimationFrame(frame);
+    return { destroy: function () { cancelAnimationFrame(raf); player.destroy(); } };
+  }
+
+  /* =========================================================
+     SƠ ĐỒ 9 — Chạy từng dòng một process có clock: variable đổi ngay, signal chỉ "hẹn" giá trị
+       và nhận giá trị đã hẹn khi tới end process (sau một delta cycle). Hai sườn lên clock, T tính theo chu kỳ.
+     ========================================================= */
+  function mountProc(host) {
+    var X0 = 110, E = 2, P = 630 / (E + 1), DELTA = 0.06;
+    var tx = function (t) { return X0 + t * P; };
+    var EX = {
+      twice: {
+        name: 'Gán hai lần', objs: [['cnt', 'sig', 0], ['v', 'var', 0], ['vout', 'sig', 0]],
+        code: ['process (clk)', '  variable v : integer := 0;', 'begin', '  if rising_edge(clk) then', '    cnt <= cnt + 1;', '    cnt <= cnt + 1;',
+          '    v := v + 1;', '    v := v + 1;', '    vout <= v;', '  end if;', 'end process;'],
+        wake: 4, end: 11,
+        ops: [{ line: 5, dst: 'cnt', src: 'cnt', add: 1 }, { line: 6, dst: 'cnt', src: 'cnt', add: 1 }, { line: 7, dst: 'v', src: 'v', add: 1 },
+          { line: 8, dst: 'v', src: 'v', add: 1 }, { line: 9, dst: 'vout', src: 'v', add: 0 }]
+      },
+      swapSig: {
+        name: 'Đổi chỗ bằng signal', objs: [['a', 'sig', 0], ['b', 'sig', 1]], pair: ['a', 'b'],
+        code: ['process (clk)', 'begin', '  if rising_edge(clk) then', '    a <= b;', '    b <= a;', '  end if;', 'end process;'],
+        wake: 3, end: 7, ops: [{ line: 4, dst: 'a', src: 'b', add: 0 }, { line: 5, dst: 'b', src: 'a', add: 0 }]
+      },
+      swapVar: {
+        name: 'Đổi chỗ bằng variable', objs: [['va', 'var', 0], ['vb', 'var', 1], ['a', 'sig', 0], ['b', 'sig', 1]], pair: ['va', 'vb'],
+        code: ['process (clk)', '  variable va : integer := 0;', '  variable vb : integer := 1;', 'begin', '  if rising_edge(clk) then', '    va := vb;',
+          '    vb := va;', '    a <= va;', '    b <= vb;', '  end if;', 'end process;'],
+        wake: 5, end: 11,
+        ops: [{ line: 6, dst: 'va', src: 'vb', add: 0 }, { line: 7, dst: 'vb', src: 'va', add: 0 }, { line: 8, dst: 'a', src: 'va', add: 0 }, { line: 9, dst: 'b', src: 'vb', add: 0 }]
+      }
+    };
+    var cfg = { ex: 'twice', flip: false };
+    var snaps = [], kinds = {}, T = 0, t0 = 0, t1 = 0, tk = 0, idx = 0;
+    var initOf = function (o) { return cfg.flip && o[2] <= 1 && cfg.ex !== 'twice' ? 1 - o[2] : o[2]; };
+
+    host.insertAdjacentHTML('beforeend',
+      '<div class="np-stage"><svg class="np-svg" viewBox="0 0 760 468" role="img" aria-label="Chạy từng dòng của một process VHDL có clock: bảng giá trị hiện tại và giá trị đã hẹn của các signal và variable, cùng giản đồ thời gian qua hai sườn lên clock">' +
+        '<text class="np-t-strong" data-val="st1" x="20" y="22"></text><text data-val="st2" x="20" y="42"></text>' +
+        '<rect class="np-box-r" x="20" y="52" width="372" height="252" rx="12"/><g data-el="code"></g>' +
+        '<rect class="np-box-r" x="405" y="52" width="335" height="252" rx="12"/>' +
+        '<text class="np-t-dim" x="418" y="80">ĐỐI TƯỢNG</text><text class="np-t-dim" x="512" y="80">LOẠI</text>' +
+        '<text class="np-t-dim" x="612" y="80" text-anchor="middle">HIỆN TẠI</text><text class="np-t-dim" x="695" y="80" text-anchor="middle">ĐÃ HẸN</text>' +
+        '<g data-el="table"></g>' +
+        '<text class="np-t-dim" x="418" y="292">variable đổi ngay · signal chờ end process</text>' +
+        '<text class="np-sigt-clk" x="20" y="340">clk</text><path class="np-sig np-sig-clk" data-el="clk"/>' +
+        '<g data-el="lanes"></g>' +
+        '<line class="np-cursor" data-el="cur" y1="318" y2="462"/><polygon class="np-sample-dot" data-el="curtip" points="0,0 0,0 0,0"/>' +
+      '</svg></div>' +
+      '<div class="np-legend"><span><i style="--c:var(--np-clk)"></i>clk</span><span><i style="--c:var(--np-data)"></i>signal</span>' +
+        '<span><i style="--c:var(--np-miso)"></i>variable</span><span><i style="--c:var(--primary)"></i>dòng đang chạy · ô vừa đổi · thời điểm mô phỏng</span></div>');
+
+    var svg = host.querySelector('svg');
+    var q = function (sel) { return svg.querySelector(sel); };
+    var el = {};
+    ['st1', 'st2'].forEach(function (k) { el[k] = q('[data-val="' + k + '"]'); });
+    ['code', 'table', 'clk', 'lanes', 'cur', 'curtip'].forEach(function (k) { el[k] = q('[data-el="' + k + '"]'); });
+    var clkD = 'M' + tx(0) + ' 342';
+    for (var e0 = 1; e0 <= E; e0++) clkD += 'H' + tx(e0).toFixed(1) + 'V326H' + tx(e0 + 0.5).toFixed(1) + 'V342';
+    el.clk.setAttribute('d', clkD + 'H' + tx(E + 1).toFixed(1));
+
+    // Mô phỏng: lưu ảnh chụp trạng thái sau mỗi dòng được chạy
+    function simulate() {
+      var ex = EX[cfg.ex], cur = {}, proj = {}, out = [], e;
+      kinds = {};
+      ex.objs.forEach(function (o) { cur[o[0]] = initOf(o); proj[o[0]] = null; kinds[o[0]] = o[1]; });
+      var snap = function (line, t, changed, text) {
+        out.push({ line: line, t: t, cur: JSON.parse(JSON.stringify(cur)), proj: JSON.parse(JSON.stringify(proj)), changed: changed, text: text });
+      };
+      var p = ex.pair;
+      snap(1, 0.5, [], cfg.ex === 'twice'
+        ? 'Process đang ngủ, chờ clk đổi. cnt và vout là signal, v là variable, cùng bắt đầu từ 0. Mỗi sườn lên, cả cnt và v đều được “cộng 1” hai lần.'
+        : 'Process đang ngủ, chờ clk đổi. Bắt đầu với ' + p[0] + ' = ' + cur[p[0]] + ', ' + p[1] + ' = ' + cur[p[1]] + (cfg.ex === 'swapSig'
+          ? '. Hai dòng a <= b; b <= a; sẽ đổi chỗ hai signal này.'
+          : '. Hai biến cố đổi chỗ cho nhau, rồi được đưa ra hai signal a, b để quan sát.'));
+      for (e = 1; e <= E; e++) {
+        snap(ex.wake, e, [], 'Sườn lên thứ ' + e + ' của clk: process thức dậy (clk nằm trong danh sách nhạy) và chạy từ trên xuống. rising_edge(clk) đúng nên vào nhánh if.');
+        ex.ops.forEach(function (op) {
+          var srcVal = cur[op.src], val = srcVal + op.add, code = ex.code[op.line - 1].trim(), txt;
+          if (kinds[op.dst] === 'var') {
+            cur[op.dst] = val;
+            txt = 'Dòng ' + op.line + ': ' + code + ' — biến đổi ngay: ' + op.dst + ' = ' + val + '.';
+            if (cfg.ex === 'swapVar' && op.dst === 'vb') txt += ' Nhưng va vừa bị ghi đè ở dòng trên, nên vb nhận lại chính giá trị đó — không đổi chỗ được. Muốn đổi chỗ bằng biến phải có biến tạm.';
+            snap(op.line, e, [op.dst + ':cur'], txt);
+          } else {
+            var had = proj[op.dst] !== null;
+            proj[op.dst] = val;
+            txt = 'Dòng ' + op.line + ': ' + code + ' — vế phải đọc ' + op.src + ' hiện tại = ' + srcVal + (op.add ? ', cộng 1 được ' + val : '') +
+              ', nhưng ' + op.dst + ' chưa đổi: chỉ ghi ' + val + ' vào ô “đã hẹn”.' + (had ? ' Lời hẹn trước bị ghi đè — vì vẫn tính từ ' + op.src + ' cũ.' : '');
+            snap(op.line, e, [op.dst + ':proj'], txt);
+          }
+        });
+        var upd = [];
+        ex.objs.forEach(function (o) { if (o[1] === 'sig' && proj[o[0]] !== null) { cur[o[0]] = proj[o[0]]; proj[o[0]] = null; upd.push(o[0]); } });
+        var tail = cfg.ex === 'twice' ? (e === E ? ' Sau ' + E + ' sườn clock: cnt chỉ tăng ' + E + ', còn v tăng ' + 2 * E + '.' : '')
+          : cfg.ex === 'swapSig' ? ' a và b đã đổi chỗ — vì cả hai vế phải đều đọc giá trị cũ.'
+          : ' Hai biến không đổi chỗ được: va và vb giờ cùng bằng ' + cur.va + '.';
+        snap(ex.end, e + DELTA, upd.map(function (n) { return n + ':cur'; }), 'end process: process ngủ lại. Lúc này, sau một delta cycle, các signal mới nhận giá trị đã hẹn: ' +
+          upd.map(function (n) { return n + ' = ' + cur[n]; }).join(', ') + '.' + tail);
+      }
+      return out;
+    }
+
+    function buildStatic() {
+      var ex = EX[cfg.ex], ch = '', tb = '';
+      ex.code.forEach(function (ln, i) {
+        var y = 92 + i * 19, ind = ln.length - ln.replace(/^ +/, '').length;
+        ch += '<text class="np-lineno" x="44" y="' + y + '" text-anchor="end">' + (i + 1) + '</text>' +
+          '<text class="np-codet" x="' + (54 + ind * 7.2).toFixed(1) + '" y="' + y + '">' + esc(ln.trim()) + '</text>';
+      });
+      el.code.innerHTML = '<rect class="np-pc" data-el="pc" x="26" width="360" height="18" rx="4"/>' + ch;   // khung tô dòng đang chạy (vẽ trước chữ)
+      el.pc = el.code.querySelector('[data-el="pc"]');
+      ex.objs.forEach(function (o, i) {
+        var y = 112 + i * 40, sig = o[1] === 'sig';
+        tb += '<text class="np-codet" x="418" y="' + y + '">' + o[0] + '</text><text class="' + (sig ? 'np-sigt-data' : 'np-sigt-miso') + '" x="512" y="' + y + '">' + (sig ? 'signal' : 'variable') + '</text>' +
+          '<rect class="np-vcell" data-cell="' + o[0] + ':cur" x="582" y="' + (y - 17) + '" width="60" height="26" rx="5"/>' +
+          '<text class="np-codet" data-v="' + o[0] + ':cur" x="612" y="' + y + '" text-anchor="middle"></text>' +
+          '<rect class="np-vcell is-proj" data-cell="' + o[0] + ':proj" x="665" y="' + (y - 17) + '" width="60" height="26" rx="5"/>' +
+          '<text class="np-codet" data-v="' + o[0] + ':proj" x="695" y="' + y + '" text-anchor="middle"></text>';
+      });
+      el.table.innerHTML = tb;
+      // giản đồ: giá trị mỗi đối tượng sau từng lần chạy process (signal đổi sau delta, variable đổi ngay)
+      var ln = '', ends = snaps.filter(function (s) { return s.line === ex.end; });
+      ex.objs.forEach(function (o, i) {
+        var y = 356 + i * 26, sig = o[1] === 'sig', segs = [[0, snaps[0].cur[o[0]]]];
+        ends.forEach(function (s, k) { segs.push([k + 1 + (sig ? DELTA : 0), s.cur[o[0]]]); });
+        ln += '<text class="' + (sig ? 'np-sigt-data' : 'np-sigt-miso') + '" x="20" y="' + (y + 13) + '">' + o[0] + '</text>';
+        segs.forEach(function (sg, k) {
+          var xa = tx(sg[0]), xb = tx(k < segs.length - 1 ? segs[k + 1][0] : E + 1), yt = y, yb = y + 18, ym = y + 9;
+          var pts = (k ? (xa + 4) + ',' + ym + ' ' + (xa + 8) + ',' + yt : xa + ',' + yt) + ' ' + (xb - 8) + ',' + yt + ' ' + (xb - 4) + ',' + ym + ' ' + (xb - 8) + ',' + yb + ' ' + (k ? (xa + 8) + ',' + yb : xa + ',' + yb);
+          ln += '<polygon class="np-bus' + (sig ? '' : ' is-var') + '" points="' + pts + '"/><text class="np-bust" x="' + ((xa + xb) / 2).toFixed(1) + '" y="' + (y + 13) + '" text-anchor="middle">' + sg[1] + '</text>';
+        });
+      });
+      el.lanes.innerHTML = ln;
+    }
+
+    function render() {
+      var s = snaps[idx], ex = EX[cfg.ex], x = tx(T);
+      el.pc.setAttribute('y', (92 + (s.line - 1) * 19 - 13).toFixed(1));
+      Object.keys(s.cur).forEach(function (n) {
+        var vc = q('[data-v="' + n + ':cur"]'), vp = q('[data-v="' + n + ':proj"]');
+        vc.textContent = s.cur[n];
+        vp.textContent = kinds[n] === 'var' ? '·' : s.proj[n] === null ? '—' : s.proj[n];
+        q('[data-cell="' + n + ':cur"]').classList.toggle('is-flash', s.changed.indexOf(n + ':cur') >= 0);
+        q('[data-cell="' + n + ':proj"]').classList.toggle('is-flash', s.changed.indexOf(n + ':proj') >= 0);
+      });
+      el.cur.setAttribute('x1', x.toFixed(1)); el.cur.setAttribute('x2', x.toFixed(1));
+      el.curtip.setAttribute('points', (x - 6).toFixed(1) + ',312 ' + (x + 6).toFixed(1) + ',312 ' + x.toFixed(1) + ',320');
+      var edge = Math.floor(s.t + 1e-9);
+      el.st1.textContent = (edge < 1 ? 'Trước sườn clock đầu tiên' : 'Sườn lên thứ ' + edge + (s.t > edge ? ' + 1 delta' : '')) +
+        ' · dòng ' + s.line + ': ' + ex.code[s.line - 1].trim();
+      el.st2.textContent = 'Ví dụ: ' + ex.name + ' — mọi dòng trong một lần chạy process đều ở cùng một thời điểm mô phỏng';
+    }
+
+    var steps = [];
+    function rebuild() {
+      snaps = simulate();
+      steps.length = 0;
+      snaps.forEach(function (s, i) {
+        var nx = snaps[i + 1];
+        steps.push({ state: { i: i, t0: s.t, t1: nx ? nx.t : s.t, tk: s.t }, text: s.text, dur: i === 0 ? 4200 : s.line === EX[cfg.ex].end ? 4800 : 3800 });
+      });
+      buildStatic();
+    }
+
+    var tryBox = h('div', 'np-try');
+    tryBox.innerHTML =
+      '<span class="np-try-label">Tự thử</span>' +
+      '<div class="np-seg" role="group" aria-label="Chọn ví dụ">' +
+        Object.keys(EX).map(function (k) { return '<button type="button" class="np-btn" data-ex="' + k + '">' + EX[k].name + '</button>'; }).join('') + '</div>' +
+      '<button type="button" class="np-btn" data-flip aria-pressed="false">Đảo giá trị ban đầu</button>';
+    function sync() {
+      Array.prototype.forEach.call(tryBox.querySelectorAll('[data-ex]'), function (b) { b.setAttribute('aria-pressed', String(b.dataset.ex === cfg.ex)); });
+      var fb = tryBox.querySelector('[data-flip]');
+      fb.hidden = cfg.ex === 'twice';
+      fb.setAttribute('aria-pressed', String(cfg.flip));
+    }
+    function apply(s) {
+      idx = s.i; t0 = s.t0; t1 = s.t1; tk = s.tk;
+      T = player && player.playing() ? t0 : tk;
+      render();
+    }
+    rebuild(); sync();
+    var player = null;
+    player = createPlayer(host, { steps: steps, apply: apply });
+    host.appendChild(tryBox);
+
+    tryBox.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-ex], [data-flip]');
+      if (!b) return;
+      if (b.hasAttribute('data-flip')) cfg.flip = !cfg.flip;
+      else { cfg.ex = b.dataset.ex; cfg.flip = false; }
+      rebuild(); sync(); player.restart();
+    });
+
+    var raf = 0;
+    function frame() {
+      raf = requestAnimationFrame(frame);
+      if (!player.visible()) return;
+      var pr = player.progress();
+      var nt = !player.playing() && pr === 0 ? tk : t0 + (t1 - t0) * pr;
+      if (nt === T) return;
+      T = nt;
+      render();
+    }
+    raf = requestAnimationFrame(frame);
+    return { destroy: function () { cancelAnimationFrame(raf); player.destroy(); } };
+  }
+
   /* Danh sách sơ đồ: tên dùng trong data-np-diagram="…" */
-  var DIAGRAMS = { gpio: mountGpio, pull: mountPull, spi: mountSpi, i2c: mountI2c, uart: mountUart, can: mountCan, ff: mountFf };
+  var DIAGRAMS = { gpio: mountGpio, pull: mountPull, spi: mountSpi, i2c: mountI2c, uart: mountUart, can: mountCan, ff: mountFf, fa3: mountFa3, proc: mountProc };
 
   /* Ảnh minh họa nhỏ cho thẻ bài lớn ở trang nhất (theo mã bài) */
   var ART = {
@@ -2404,6 +2792,40 @@
         '<text x="316" y="84" fill="var(--np-clk)" font-size="10" ' + mono + '>CLK</text>' +
         lab(66, 'transistor') + lab(196, 'cổng logic') + lab(348, 'flip-flop') +
         '<text x="210" y="146" text-anchor="middle" fill="var(--text-faint)" font-size="10" ' + mono + '>công tắc → phép tính → ô nhớ 1 bit</text></svg>';
+    })(),
+    vhdl1: (function () {
+      // chữ → mạch: vài dòng VHDL bên trái, cổng XOR với a, b, cin → sum bên phải
+      var mono = 'font-family="var(--mono)" font-weight="600"', ln = function (y, parts) {
+        return '<text x="26" y="' + y + '" font-size="11" ' + mono + '>' + parts.map(function (p) { return '<tspan fill="' + p[1] + '">' + p[0] + '</tspan>'; }).join('') + '</text>';
+      }, K = 'var(--np-data)', W = '#e6edf3', G = 'var(--np-clk)';
+      return '<svg viewBox="0 0 420 150" role="img" aria-label="Minh họa: vài dòng mã VHDL được biến thành một cổng logic">' +
+        '<rect x="14" y="14" width="226" height="122" rx="10" fill="var(--scope-bg)"/>' +
+        ln(36, [['entity ', K], ['full_adder ', W], ['is', K]]) + ln(54, [['  port', K], [' (a, b, cin ...', W]]) +
+        ln(72, [['architecture ', K], ['df ', W], ['of', K], [' ...', W]]) + ln(90, [['begin', K]]) +
+        ln(108, [['  sum ', W], ['<= ', G], ['a ', W], ['xor ', G], ['b ', W], ['xor ', G], ['cin;', W]]) + ln(126, [['end', K], [';', W]]) +
+        '<path d="M250 75 h22" stroke="var(--primary)" stroke-width="3"/><path d="M280 75 l-9 -6 v12 z" fill="var(--primary)"/>' +
+        '<path d="M290 62 H306 M290 75 H306 M290 88 H306 M362 75 H404" stroke="var(--text-muted)" stroke-width="2.5"/>' +
+        '<rect x="306" y="52" width="56" height="46" rx="8" fill="var(--scope-bg)" stroke="var(--primary)" stroke-width="2.5"/>' +
+        '<text x="334" y="80" text-anchor="middle" fill="' + W + '" font-size="12" ' + mono + '>XOR</text>' +
+        '<text x="383" y="68" text-anchor="middle" fill="var(--np-miso)" font-size="11" ' + mono + '>sum</text>' +
+        '<text x="335" y="124" text-anchor="middle" fill="var(--text-muted)" font-size="10" ' + mono + '>tổng hợp</text></svg>';
+    })(),
+    vhdl2: (function () {
+      // biến đổi ngay, tín hiệu chỉ hẹn: cùng "cộng 1" hai lần, v lên 2 còn cnt chỉ lên 1
+      var mono = 'font-family="var(--mono)" font-weight="600"';
+      var row = function (y, code, col, label, res) {
+        return '<rect x="14" y="' + y + '" width="236" height="50" rx="10" fill="var(--scope-bg)"/>' +
+          '<text x="28" y="' + (y + 21) + '" fill="#e6edf3" font-size="11" ' + mono + '>' + code + '</text>' +
+          '<text x="28" y="' + (y + 39) + '" fill="#e6edf3" font-size="11" ' + mono + '>' + code + '</text>' +
+          '<path d="M258 ' + (y + 25) + ' h20" stroke="var(--primary)" stroke-width="3"/><path d="M286 ' + (y + 25) + ' l-9 -6 v12 z" fill="var(--primary)"/>' +
+          '<rect x="296" y="' + (y + 5) + '" width="110" height="40" rx="9" fill="none" stroke="' + col + '" stroke-width="2.5"/>' +
+          '<text x="351" y="' + (y + 22) + '" text-anchor="middle" fill="' + col + '" font-size="10" ' + mono + '>' + label + '</text>' +
+          '<text x="351" y="' + (y + 38) + '" text-anchor="middle" fill="var(--text)" font-size="12" ' + mono + '>' + res + '</text>';
+      };
+      return '<svg viewBox="0 0 420 150" role="img" aria-label="Minh họa: gán biến hai lần thì cộng 2, gán tín hiệu hai lần thì chỉ cộng 1">' +
+        row(10, 'v := v + 1;', 'var(--np-miso)', 'variable', 'v: 0 → 2') +
+        row(76, 'cnt &lt;= cnt + 1;', 'var(--np-data)', 'signal', 'cnt: 0 → 1') +
+        '<text x="210" y="146" text-anchor="middle" fill="var(--text-faint)" font-size="10" ' + mono + '>biến đổi ngay · tín hiệu chờ end process</text></svg>';
     })()
   };
 

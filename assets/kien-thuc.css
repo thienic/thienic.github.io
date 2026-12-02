@@ -506,6 +506,29 @@ a.np-card:hover .np-card-title { color: var(--primary); }
 .np-svg .np-dcell:focus { outline: none; }
 .np-svg .np-dcell:focus-visible { stroke: var(--primary); stroke-width: 2; }
 
+/* Code không ghép ký tự: "<=" của VHDL phải hiện đúng là "<=", không thành "≤" */
+.np pre, .np code, .np svg text, .np-svg text { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+/* VHDL: dòng code, nhánh if đang chọn, giá trị thay số, dây mức 1, ô giá trị hiện tại / đã hẹn, bus trên giản đồ */
+.np-svg .np-codet { fill: var(--text); font-size: 12px; }
+.np-svg .np-codev { fill: var(--primary); font-size: 12px; }
+.np-svg .np-lineno { fill: var(--text-faint); font-size: 10px; }
+.np-svg .np-brow { fill: transparent; stroke: none; transition: fill 0.2s; }
+.np-svg .np-brow.is-on { fill: var(--primary-soft); stroke: var(--primary); stroke-width: 1.2; }
+.np-svg .np-archbox { transition: stroke 0.2s; }
+.np-svg .np-archbox.is-sel { stroke: var(--primary); stroke-width: 2.5; }
+.np-svg .np-cfgtag { fill: var(--primary); font-size: 10px; }
+.np-svg .np-gate { fill: var(--surface-2); stroke: var(--border-strong); stroke-width: 1.5; }
+.np-svg .np-fanet { fill: none; stroke: var(--text-faint); stroke-width: 2; stroke-linejoin: round; transition: stroke 0.2s; }
+.np-svg .np-fanet.is-1 { stroke: var(--primary); stroke-width: 3; }
+.np-svg .np-pc { fill: var(--primary-soft); stroke: var(--primary); stroke-width: 1.2; transition: y 0.2s; }
+.np-svg .np-vcell { fill: var(--surface-2); stroke: var(--border-strong); stroke-width: 1.2; transition: fill 0.2s, stroke 0.2s; }
+.np-svg .np-vcell.is-proj { stroke-dasharray: 4 3; }
+.np-svg .np-vcell.is-flash { fill: var(--primary-soft); stroke: var(--primary); stroke-width: 2; }
+.np-svg .np-bus { fill: color-mix(in srgb, var(--np-data) 16%, var(--surface)); stroke: var(--np-data); stroke-width: 1.5; }
+.np-svg .np-bus.is-var { fill: color-mix(in srgb, var(--np-miso) 14%, var(--surface)); stroke: var(--np-miso); stroke-dasharray: 4 3; }
+.np-svg .np-bust { fill: var(--text); font-size: 11px; }
+
 /* Trang nhất: thẻ lẻ cuối cùng trải hết hàng còn trống */
 @media (min-width: 900px) {
   .np-front > .np-card:last-child:nth-child(3n + 1):not(:first-child) { grid-column: 1 / -1; border-right: 0; }
