@@ -481,3 +481,33 @@ a.np-card:hover .np-card-title { color: var(--primary); }
 .np-svg .np-cantap.is-drive path { stroke-width: 5.5; }
 .np-svg .np-diff { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; }
 .np-svg .np-lose { fill: var(--rose); font-size: 11px; }
+
+/* Linh kiện số: cổng NOT CMOS (hình tĩnh), latch / flip-flop, vùng setup/hold, ô D bấm được */
+.np-svg .np-flow { fill: none; stroke: var(--primary); stroke-width: 3; stroke-dasharray: 7 5; stroke-linecap: round; }
+.np-svg .np-door-frame { fill: none; stroke: var(--text-muted); stroke-width: 1.5; }
+.np-svg .np-door { fill: var(--surface-2); stroke: var(--text-muted); stroke-width: 1.5; transition: fill 0.2s; }
+.np-svg .np-door.is-open { fill: var(--primary-soft); stroke: var(--primary); }
+.np-svg .np-cam { fill: var(--surface-2); stroke: var(--text-muted); stroke-width: 1.5; }
+.np-svg .np-flash path { fill: none; stroke: var(--np-led); stroke-width: 2.5; stroke-linecap: round; }
+.np-svg .np-flash { opacity: 0; transition: opacity 0.15s; }
+.np-svg .np-flash.is-on { opacity: 1; }
+.np-svg .np-qbub-l { fill: var(--np-miso); }
+.np-svg .np-qbub-f { fill: var(--np-cs); }
+.np-svg .np-qbub.is-x { fill: var(--rose); }
+.np-svg .np-qbub-t { fill: #ffffff; font-size: 13px; }
+.np-svg .np-shband { fill: var(--primary); opacity: 0.13; }
+.np-svg .np-shband.is-bad { fill: var(--rose); opacity: 0.3; }
+.np-svg .np-edge { fill: var(--np-clk); }
+.np-svg .np-xband { fill: var(--rose); opacity: 0.14; }
+.np-svg .np-xq { fill: none; stroke: var(--rose); stroke-width: 2; stroke-linejoin: round; }
+.np-svg .np-dval { fill: var(--text-faint); font-size: 10px; pointer-events: none; }
+.np-svg .np-dcell { fill: transparent; pointer-events: all; cursor: pointer; transition: fill 0.15s; }
+.np-svg .np-dcell:hover { fill: var(--primary-soft); opacity: 0.6; }
+.np-svg .np-dcell:focus { outline: none; }
+.np-svg .np-dcell:focus-visible { stroke: var(--primary); stroke-width: 2; }
+
+/* Trang nhất: thẻ lẻ cuối cùng trải hết hàng còn trống */
+@media (min-width: 900px) {
+  .np-front > .np-card:last-child:nth-child(3n + 1):not(:first-child) { grid-column: 1 / -1; border-right: 0; }
+  .np-front > .np-card:last-child:nth-child(3n + 2):not(:nth-child(2)) { grid-column: span 2; border-right: 0; }
+}

@@ -91,7 +91,7 @@
       if (!playing) return;
       elapsed += Math.min(100, now - last) * speed;
       last = now;
-      if (elapsed >= (steps[i].dur || 3200)) show(i + 1);
+      if (elapsed >= ((steps[i] || {}).dur || 3200)) show(i + 1);
       raf = requestAnimationFrame(loop);
     }
     function sync() {
@@ -147,7 +147,9 @@
       speed: function () { return speed; },
       visible: function () { return visible; },
       playing: function () { return playing; },
-      progress: function () { return Math.min(1, elapsed / (steps[i].dur || 3200)); },   // tiến độ bước hiện tại 0…1
+      progress: function () {                // tiến độ bước hiện tại 0…1 (danh sách bước có thể vừa bị dựng lại ngắn hơn)
+        return steps[i] ? Math.min(1, elapsed / (steps[i].dur || 3200)) : 0;
+      },
       restart: function () { show(0); play(); },
       destroy: function () { pause(false); if (io) io.disconnect(); }
     };
@@ -2017,8 +2019,274 @@
     return { destroy: function () { cancelAnimationFrame(raf); player.destroy(); } };
   }
 
+  /* =========================================================
+     SƠ ĐỒ 7 — D-latch và D flip-flop cùng nhận một D và một CLK (6 chu kỳ). Người đọc bấm từng ô để tự vẽ D.
+       T tính theo ô: CLK = 1 trong [2 + 4k, 4 + 4k), sườn lên ở 2 + 4k; D không đổi trong mỗi ô [s, s + 1).
+       D đổi đúng lúc sườn lên → vi phạm setup/hold → Q flip-flop bất ổn (metastability) một lúc rồi mới ngả về một phía.
+     ========================================================= */
+  function mountFf(host) {
+    var X0 = 110, N = 24, P = 630 / N, DLY = 0.35, TSU = 0.45, TH = 0.25, MET = 1.05;
+    var tx = function (t) { return X0 + t * P; };
+    var LANE = { clk: [216, 238], d: [262, 284], ql: [310, 332], qf: [358, 380] };
+    var DEF = [0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0];
+    var EDGES = [2, 6, 10, 14, 18, 22];
+    var D = DEF.slice(), L = [], FF = [], showSH = true;
+    var T = 0, t0 = 0, t1 = 0, tk = 0;
+    var clkAt = function (t) { return ((t % 4) + 4) % 4 >= 2 ? 1 : 0; };
+    var nViol = function () { return FF.filter(function (f) { return f.viol; }).length; };
+    var DOOR = { closed: '292,138 318,138 318,172 292,172', open: '292,138 304,143 304,167 292,172' };
+
+    var cells = '';
+    for (var c0 = 0; c0 < N; c0++) {
+      cells += '<rect class="np-dcell" data-s="' + c0 + '" x="' + tx(c0).toFixed(1) + '" y="254" width="' + P.toFixed(1) + '" height="36" tabindex="0" role="button"></rect>';
+    }
+    var box = function (x, ff) {
+      return '<rect class="np-box-r" x="' + x + '" y="108" width="210" height="84" rx="12"/>' +
+        '<text class="np-t-strong" x="' + (x + 14) + '" y="130">' + (ff ? 'D FLIP-FLOP' : 'D-LATCH') + '</text>' +
+        '<text class="np-t-dim" x="' + (x + 14) + '" y="148">' + (ff ? 'lưu theo SƯỜN LÊN' : 'lưu theo MỨC clock') + '</text>' +
+        '<text class="np-devst" data-st="' + (ff ? 'f' : 'l') + '" x="' + (x + 14) + '" y="174"></text>' +
+        '<text class="np-t-dim" x="' + (x + 120) + '" y="124" text-anchor="middle">D</text>' +
+        '<text class="np-t-dim" x="' + (x + 160) + '" y="124" text-anchor="middle">' + (ff ? '▷CLK' : 'CLK') + '</text>';
+    };
+
+    host.insertAdjacentHTML('beforeend',
+      '<div class="np-stage"><svg class="np-svg" viewBox="0 0 760 416" role="img" aria-label="Một D-latch và một D flip-flop cùng nhận tín hiệu D và clock; giản đồ thời gian của CLK, D, Q latch và Q flip-flop qua sáu chu kỳ, có vùng setup và hold quanh mỗi sườn lên">' +
+        '<text class="np-t-strong" data-val="st1" x="20" y="22"></text><text data-val="st2" x="20" y="42"></text>' +
+        // hai dây D, CLK chung cho cả hai phần tử nhớ
+        '<text class="np-sigt-data" data-val="dv" x="20" y="70"></text><text class="np-sigt-clk" data-val="cv" x="20" y="90"></text>' +
+        '<path class="np-sig np-sig-clk" data-el="cbus" d="M80 86 H700 M280 86 V108 M590 86 V108"/>' +
+        '<path class="np-sig np-sig-data" data-el="dbus" d="M80 66 H700 M240 66 V80 a6 6 0 0 1 0 12 V108 M550 66 V80 a6 6 0 0 1 0 12 V108"/>' +
+        '<circle class="np-jn" cx="240" cy="66" r="4"/><circle class="np-jn" cx="280" cy="86" r="4"/><circle class="np-jn" cx="550" cy="66" r="4"/><circle class="np-jn" cx="590" cy="86" r="4"/>' +
+        box(120, false) + box(430, true) +
+        // biểu tượng: cửa sổ của latch, máy ảnh của flip-flop
+        '<rect class="np-door-frame" x="292" y="138" width="26" height="34" rx="2"/><polygon class="np-door" data-el="door" points="' + DOOR.closed + '"/>' +
+        '<g class="np-flash" data-el="flash"><path d="M626 138 l7 -7 M630 147 h9 M618 134 v-9"/></g>' +
+        '<rect class="np-cam" x="600" y="146" width="30" height="22" rx="4"/><rect class="np-cam" x="606" y="141" width="10" height="5" rx="1"/><circle class="np-cam" cx="615" cy="157" r="6"/>' +
+        // đầu ra Q
+        '<path class="np-sig np-sig-miso" d="M330 150 H373"/><text class="np-sigt-miso" x="338" y="142">Q</text>' +
+        '<circle class="np-qbub np-qbub-l" data-el="bl" cx="386" cy="150" r="13"/><text class="np-qbub-t" data-val="bl" x="386" y="155" text-anchor="middle"></text>' +
+        '<path class="np-sig np-sig-cs" d="M640 150 H683"/><text class="np-sigt-cs" x="648" y="142">Q</text>' +
+        '<circle class="np-qbub np-qbub-f" data-el="bf" cx="696" cy="150" r="13"/><text class="np-qbub-t" data-val="bf" x="696" y="155" text-anchor="middle"></text>' +
+        // giản đồ thời gian
+        '<text class="np-sigt-clk" x="20" y="233">CLK</text><text class="np-sigt-data" x="20" y="279">D · bấm ô</text>' +
+        '<text class="np-sigt-miso" x="20" y="327">Q latch</text><text class="np-sigt-cs" x="20" y="375">Q flip-flop</text>' +
+        '<g data-el="sh"></g><g data-el="edges"></g>' +
+        '<path class="np-sig np-sig-clk" data-w="clk"/><path class="np-sig np-sig-data" data-w="d"/>' +
+        '<path class="np-sig np-sig-miso" data-w="ql"/><path class="np-sig np-sig-cs" data-w="qf"/>' +
+        '<g data-el="xq"></g><g data-el="dvals"></g><g data-el="ann"></g>' +
+        cells +
+        '<line class="np-cursor" data-el="cur" y1="208" y2="410"/><polygon class="np-sample-dot" data-el="curtip" points="0,0 0,0 0,0"/>' +
+      '</svg></div>' +
+      '<div class="np-legend"><span><i style="--c:var(--np-clk)"></i>CLK</span><span><i style="--c:var(--np-data)"></i>D (bấm ô để đổi)</span>' +
+        '<span><i style="--c:var(--np-miso)"></i>Q của latch</span><span><i style="--c:var(--np-cs)"></i>Q của flip-flop</span>' +
+        '<span><i class="is-dot" style="--c:var(--primary)"></i>dải nhạt: vùng setup/hold (đỏ: D đổi trong vùng này)</span>' +
+        '<span><i style="--c:var(--primary)"></i>thời điểm hiện tại</span></div>');
+
+    var svg = host.querySelector('svg');
+    var q = function (sel) { return svg.querySelector(sel); };
+    var el = {};
+    ['st1', 'st2', 'dv', 'cv', 'bl', 'bf'].forEach(function (k) { el[k] = q('text[data-val="' + k + '"]'); });
+    ['cbus', 'dbus', 'door', 'flash', 'sh', 'edges', 'xq', 'dvals', 'ann', 'cur', 'curtip'].forEach(function (k) { el[k] = q('[data-el="' + k + '"]'); });
+    el.blc = q('circle[data-el="bl"]'); el.bfc = q('circle[data-el="bf"]');
+    el.stl = q('[data-st="l"]'); el.stf = q('[data-st="f"]');
+    var cellEls = Array.prototype.slice.call(svg.querySelectorAll('.np-dcell'));
+
+    // Latch: CLK = 1 thì Q theo D, CLK = 0 thì giữ. Flip-flop: chụp D ngay trước sườn lên; D đổi đúng sườn → vi phạm
+    function compute() {
+      L = [];
+      var hold = 0;
+      for (var s = 0; s < N; s++) { if (clkAt(s + 0.5)) hold = D[s]; L.push(hold); }
+      FF = EDGES.map(function (te) { var viol = D[te - 1] !== D[te]; return { te: te, viol: viol, v: viol ? D[te] : D[te - 1] }; });
+    }
+    function qlAt(t) { var u = t - DLY; return u < 0 ? 0 : L[Math.min(N - 1, Math.floor(u))]; }
+    function qfAt(t) {                    // v: giá trị Q · x: đang bất ổn · f: sườn lên vừa xảy ra (để hiện "CHỤP!")
+      var r = { v: 0, x: false, f: null };
+      FF.forEach(function (f) {
+        if (t >= f.te + DLY) { r.v = f.v; r.x = f.viol && t < f.te + DLY + MET; }
+        if (t >= f.te && t < f.te + 1.2) r.f = f;
+      });
+      return r;
+    }
+    function stepPath(segs, lane) {       // [tA, tB, mức] → bậc thang; mức 'x' = ngắt nét (vùng bất ổn vẽ riêng)
+      var d = '', prev = null;
+      segs.forEach(function (sg) {
+        if (sg[1] <= sg[0]) return;
+        if (sg[2] === 'x') { prev = null; return; }
+        var y = sg[2] ? lane[0] : lane[1];
+        if (prev === null) d += 'M' + tx(sg[0]).toFixed(1) + ' ' + y; else if (prev !== sg[2]) d += 'V' + y;
+        d += 'H' + tx(sg[1]).toFixed(1); prev = sg[2];
+      });
+      return d;
+    }
+    function draw() {
+      var segs = [], s;
+      for (s = 0; s < N; s++) segs.push([s, s + 1, clkAt(s + 0.5)]);
+      q('[data-w="clk"]').setAttribute('d', stepPath(segs, LANE.clk));
+      segs = [];
+      for (s = 0; s < N; s++) segs.push([s, s + 1, D[s]]);
+      q('[data-w="d"]').setAttribute('d', stepPath(segs, LANE.d));
+      segs = [[0, DLY, 0]];
+      for (s = 0; s < N; s++) segs.push([s + DLY, Math.min(N, s + 1 + DLY), L[s]]);
+      q('[data-w="ql"]').setAttribute('d', stepPath(segs, LANE.ql));
+      segs = [[0, EDGES[0] + DLY, 0]];
+      var xq = '', hi = LANE.qf[0], lo = LANE.qf[1];
+      FF.forEach(function (f, k) {
+        var a = f.te + DLY, b = k < FF.length - 1 ? FF[k + 1].te + DLY : N;
+        if (!f.viol) { segs.push([a, b, f.v]); return; }
+        segs.push([a, a + MET, 'x']); segs.push([a + MET, b, f.v]);
+        var zz = 'M' + tx(a).toFixed(1) + ' ' + (f.v ? lo : hi), n = 10;          // nét răng cưa: lưng chừng giữa 0 và 1
+        for (var i = 1; i <= n; i++) zz += 'L' + tx(a + MET * i / n).toFixed(1) + ' ' + (i % 2 ? hi : lo);
+        xq += '<rect class="np-xband" x="' + tx(a).toFixed(1) + '" y="' + hi + '" width="' + (MET * P).toFixed(1) + '" height="' + (lo - hi) + '"/>' +
+          '<path class="np-xq" d="' + zz + '"/><text class="np-lose" x="' + tx(a + MET / 2).toFixed(1) + '" y="' + (hi - 4) + '" text-anchor="middle">?</text>';
+      });
+      q('[data-w="qf"]').setAttribute('d', stepPath(segs, LANE.qf));
+      el.xq.innerHTML = xq;
+      var sh = '', ed = '';
+      FF.forEach(function (f) {
+        sh += '<rect class="np-shband' + (f.viol ? ' is-bad' : '') + '" x="' + tx(f.te - TSU).toFixed(1) + '" y="208" width="' + ((TSU + TH) * P).toFixed(1) + '" height="182"/>';
+        var ex = tx(f.te);
+        ed += '<polygon class="np-edge" points="' + (ex - 4.5).toFixed(1) + ',232 ' + (ex + 4.5).toFixed(1) + ',232 ' + ex.toFixed(1) + ',223"/>';
+      });
+      el.sh.innerHTML = sh;
+      el.edges.innerHTML = ed;
+      var dv = '';
+      for (s = 0; s < N; s++) {
+        dv += '<text class="np-dval" x="' + tx(s + 0.5).toFixed(1) + '" y="252" text-anchor="middle">' + D[s] + '</text>';
+        cellEls[s].setAttribute('aria-label', 'D ở ô ' + s + ' bằng ' + D[s] + ', bấm để đổi');
+      }
+      el.dvals.innerHTML = dv;
+      var e1 = tx(2), e2 = tx(6);
+      el.ann.innerHTML =
+        '<path class="np-dimln" d="M' + tx(2 - TSU).toFixed(1) + ' 394 H' + e1.toFixed(1) + ' M' + e1.toFixed(1) + ' 390 V398 M' + tx(2 + TH).toFixed(1) + ' 394 H' + e1.toFixed(1) + '"/>' +
+        '<text class="np-t-dim" x="' + (tx(2 - TSU) - 3).toFixed(1) + '" y="398" text-anchor="end">Tsetup</text>' +
+        '<text class="np-t-dim" x="' + (tx(2 + TH) + 3).toFixed(1) + '" y="398">Thold</text>' +
+        '<path class="np-dimln" d="M' + e2.toFixed(1) + ' 390 V398 M' + e2.toFixed(1) + ' 394 H' + tx(6 + DLY).toFixed(1) + ' M' + tx(6 + DLY).toFixed(1) + ' 390 V398"/>' +
+        '<text class="np-t-dim" x="' + (tx(6 + DLY) + 4).toFixed(1) + '" y="398">Tclk→q</text>';
+      el.sh.style.display = showSH ? '' : 'none';
+    }
+
+    function render() {
+      var x = tx(Math.min(T, N));
+      el.cur.setAttribute('x1', x.toFixed(1)); el.cur.setAttribute('x2', x.toFixed(1));
+      el.curtip.setAttribute('points', (x - 6).toFixed(1) + ',202 ' + (x + 6).toFixed(1) + ',202 ' + x.toFixed(1) + ',210');
+      var c = clkAt(T), dv = D[Math.min(N - 1, Math.max(0, Math.floor(T)))], ql = qlAt(T), qf = qfAt(T), f = qf.f;
+      el.dv.textContent = 'D = ' + dv; el.cv.textContent = 'CLK = ' + c;
+      el.dbus.classList.toggle('is-dim', !dv); el.cbus.classList.toggle('is-dim', !c);
+      el.stl.textContent = c ? 'cửa MỞ: Q theo D' : 'cửa ĐÓNG: giữ Q = ' + ql;
+      el.door.setAttribute('points', c ? DOOR.open : DOOR.closed);
+      el.door.classList.toggle('is-open', !!c);
+      el.bl.textContent = ql;
+      el.stf.textContent = f ? (f.viol ? '⚠ vi phạm: Q = ?' : 'CHỤP! Q ← ' + f.v) : qf.x ? 'Q đang bất ổn…' : 'chờ sườn lên… Q = ' + qf.v;
+      var flash = !!(f && T < f.te + 0.6);
+      el.flash.classList.toggle('is-on', flash);
+      el.bf.textContent = qf.x ? '?' : qf.v;
+      el.bfc.classList.toggle('is-x', qf.x);
+      el.st1.textContent = 'CLK = ' + c + ' · D = ' + dv + ' · ' + (flash ? 'SƯỜN LÊN: flip-flop chụp D' : c ? 'latch đang mở: Q latch chạy theo D' : 'latch đang đóng: giữ Q latch');
+      var seen = FF.filter(function (g) { return g.viol && g.te <= T; }).length;   // chỉ đếm vi phạm đã xảy ra
+      el.st2.textContent = 'Q latch = ' + ql + ' · Q flip-flop = ' + (qf.x ? '? (bất ổn)' : qf.v) + ' · vi phạm setup/hold tới giờ: ' + seen + ' lần';
+    }
+
+    var steps = [];
+    function buildSteps() {
+      var list;
+      if (D.join('') === DEF.join('')) {                         // mẫu gốc: lời dẫn viết sẵn
+        list = [
+          { t: [0, 1.7], tk: 1.5, dur: 3600, text: 'Hai phần tử nhớ nhận cùng một D và một CLK. Lúc đầu CLK = 0, Q của cả hai đều là 0; D vừa lên 1 ở t = 1.' },
+          { t: [1.7, 2.9], tk: 2.6, dur: 4200, text: 'Sườn lên đầu tiên (CLK 0 → 1): flip-flop “chụp” D = 1, Q đổi sau một khoảng Tclk→q. Latch mở cửa nên Q latch cũng thành 1.' },
+          { t: [2.9, 4.4], tk: 3.6, dur: 4200, text: 'CLK vẫn = 1 nhưng D về 0: cửa latch đang mở nên Q latch đổi theo ngay. Flip-flop không quan tâm — Q giữ 1 tới sườn lên sau.' },
+          { t: [4.4, 6.9], tk: 6.6, dur: 4400, text: 'CLK xuống 0: latch đóng cửa và giữ 0. Sườn lên ở t = 6: D = 0 nên flip-flop chụp 0.' },
+          { t: [6.9, 9.8], tk: 8.6, dur: 5200, text: 'Nhiễu ngắn: D nhảy lên 1 khi CLK = 1 nên lọt qua latch. Tệ hơn, cửa đóng (t = 8) đúng lúc D còn 1, nên latch giữ luôn giá trị nhiễu. Flip-flop không thấy gì vì không có sườn lên.' },
+          { t: [9.8, 14.9], tk: 14.6, dur: 5200, text: 'D lên 1 ở t = 12 khi CLK = 0: latch đang đóng nên chưa thấy. Tới sườn lên t = 14, flip-flop chụp 1 và latch mở cửa — cả hai cùng thành 1.' },
+          { t: [14.9, 19.9], tk: 19.2, dur: 5600, text: 'D đổi đúng lúc sườn lên t = 18 — vi phạm setup/hold. Flip-flop lấy mẫu giữa lúc D đang chuyển nên rơi vào trạng thái bất ổn (metastability): Q lưng chừng một lúc rồi mới ngả về 0 hoặc 1, không đoán trước được.' },
+          { t: [19.9, 24], tk: 23, dur: 4600, text: 'Sườn lên t = 22: D đã đứng yên = 0 từ lâu, flip-flop chụp 0 gọn gàng. Quy tắc vàng: D phải đứng yên từ Tsetup trước tới Thold sau mỗi sườn lên.' }
+        ];
+      } else {                                                   // D người đọc tự vẽ: lời dẫn sinh theo từng sườn lên
+        list = [{ t: [0, 1.7], tk: 1.5, dur: 3200, text: 'Cùng một D (do bạn vẽ) và một CLK đi vào latch và flip-flop. Mỗi bước dưới đây là một sườn lên của clock.' }];
+        var prevQ = 0;
+        FF.forEach(function (f, k) {
+          var te = f.te, last = k === FF.length - 1;
+          var txt = 'Sườn lên ' + (k + 1) + '/6 (t = ' + te + '): ' + (f.viol
+            ? 'D đổi đúng lúc này → vi phạm setup/hold; Q flip-flop bất ổn một lúc rồi mới ngả về ' + f.v + '.'
+            : 'flip-flop chụp D = ' + f.v + (f.v === prevQ ? ', Q giữ nguyên.' : ' → Q đổi thành ' + f.v + '.'));
+          txt += ' Latch mở khi CLK = 1' + (D[te + 1] !== D[te] ? ': D đổi giữa chừng nên Q latch đổi theo ngay' : ', Q latch = ' + L[te]);
+          txt += last ? '.' : '; khi CLK về 0 (t = ' + (te + 2) + '), latch giữ ' + L[te + 1] + (D[te + 2] !== D[te + 1] || D[te + 3] !== D[te + 2] ? ' dù D đã đổi.' : '.');
+          prevQ = f.v;
+          list.push({ t: [te - 0.3, last ? N : te + 3.7], tk: te + 0.9, dur: 4800, text: txt });
+        });
+      }
+      steps.length = 0;
+      list.forEach(function (x) { steps.push({ state: { t0: x.t[0], t1: x.t[1], tk: x.tk }, text: x.text, dur: x.dur }); });
+    }
+
+    var tryBox = h('div', 'np-try');
+    tryBox.innerHTML =
+      '<span class="np-try-label">Tự thử</span>' +
+      '<span class="np-field">Bấm vào từng ô của D trên giản đồ để đổi 0/1</span>' +
+      '<div class="np-seg" role="group" aria-label="Mẫu tín hiệu D">' +
+        '<button type="button" class="np-btn" data-preset="def">Mẫu gốc</button>' +
+        '<button type="button" class="np-btn" data-preset="zero">D toàn 0</button>' +
+        '<button type="button" class="np-btn" data-preset="rand">D ngẫu nhiên</button></div>' +
+      '<button type="button" class="np-btn" data-sh aria-pressed="true">Vùng setup/hold</button>' +
+      '<span class="np-modeinfo" data-info></span>';
+
+    function sync() {
+      tryBox.querySelector('[data-sh]').setAttribute('aria-pressed', String(showSH));
+      tryBox.querySelector('[data-info]').textContent = 'Flip-flop chụp ở 6 sườn lên: ' +
+        FF.map(function (f) { return f.viol ? '?' : f.v; }).join(' · ') + ' — vi phạm setup/hold: ' + nViol();
+    }
+    function apply(s) {
+      t0 = s.t0; t1 = s.t1; tk = s.tk;
+      T = player && player.playing() ? t0 : tk;     // đang phát: chạy từ đầu bước; đang dừng: hiện thời điểm chính
+      render();
+    }
+    compute(); draw(); buildSteps();
+    var player = null;
+    player = createPlayer(host, { steps: steps, apply: apply });
+    host.appendChild(tryBox);
+    sync();
+
+    function redo(restart) { compute(); draw(); buildSteps(); sync(); if (restart) player.restart(); else render(); }
+    function toggleCell(s) {
+      D[s] = 1 - D[s];
+      redo(false);
+      var msg = 'Bạn đổi D ở ô t = ' + s + '…' + (s + 1) + ' thành ' + D[s] + '. ' +
+        (clkAt(s + 0.5) ? 'Lúc này CLK = 1: latch đang mở nên Q latch đổi theo ngay.' : 'Lúc này CLK = 0: latch đang đóng, Q latch chưa đổi.');
+      FF.forEach(function (f) { if ((f.te === s || f.te === s + 1) && f.viol) msg += ' D đổi đúng sườn lên t = ' + f.te + ' → vi phạm setup/hold!'; });
+      player.manual(msg);
+    }
+    svg.addEventListener('click', function (e) {
+      var c = e.target.closest('.np-dcell');
+      if (c) toggleCell(Number(c.dataset.s));
+    });
+    svg.addEventListener('keydown', function (e) {
+      var c = e.target.closest && e.target.closest('.np-dcell');
+      if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleCell(Number(c.dataset.s)); }
+    });
+    tryBox.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-preset], [data-sh]');
+      if (!b) return;
+      if (b.hasAttribute('data-sh')) { showSH = !showSH; el.sh.style.display = showSH ? '' : 'none'; sync(); return; }
+      var p = b.dataset.preset;
+      for (var s = 0; s < N; s++) D[s] = p === 'def' ? DEF[s] : p === 'zero' ? 0 : (Math.random() < 0.5 ? 1 : 0);
+      redo(true);
+    });
+
+    var raf = 0;
+    function frame() {
+      raf = requestAnimationFrame(frame);
+      if (!player.visible()) return;
+      var pr = player.progress();
+      var nt = !player.playing() && pr === 0 ? tk : t0 + (t1 - t0) * pr;
+      if (nt === T) return;
+      T = nt;
+      render();
+    }
+    raf = requestAnimationFrame(frame);
+    return { destroy: function () { cancelAnimationFrame(raf); player.destroy(); } };
+  }
+
   /* Danh sách sơ đồ: tên dùng trong data-np-diagram="…" */
-  var DIAGRAMS = { gpio: mountGpio, pull: mountPull, spi: mountSpi, i2c: mountI2c, uart: mountUart, can: mountCan };
+  var DIAGRAMS = { gpio: mountGpio, pull: mountPull, spi: mountSpi, i2c: mountI2c, uart: mountUart, can: mountCan, ff: mountFf };
 
   /* Ảnh minh họa nhỏ cho thẻ bài lớn ở trang nhất (theo mã bài) */
   var ART = {
@@ -2114,6 +2382,28 @@
         '<path d="' + h + '" fill="none" stroke="var(--np-data)" stroke-width="2.5"/><path d="' + l + '" fill="none" stroke="var(--np-miso)" stroke-width="2.5"/>' +
         '<text x="90" y="104" text-anchor="middle" fill="var(--primary)" font-size="9" ' + mono + '>trội</text>' +
         '<text x="50" y="104" text-anchor="middle" fill="var(--text-muted)" font-size="9" ' + mono + '>lặn</text></svg>';
+    })(),
+    linhkien: (function () {
+      // transistor → cổng logic → flip-flop
+      var mono = 'font-family="var(--mono)" font-weight="700"', lab = function (x, t) {
+        return '<text x="' + x + '" y="128" text-anchor="middle" fill="var(--text-muted)" font-size="11" ' + mono + '>' + t + '</text>';
+      }, arrow = function (x) {
+        return '<path d="M' + x + ' 62 h24" stroke="var(--primary)" stroke-width="3"/><path d="M' + (x + 30) + ' 62 l-9 -6 v12 z" fill="var(--primary)"/>';
+      };
+      return '<svg viewBox="0 0 420 150" role="img" aria-label="Minh họa: transistor ghép thành cổng logic, cổng logic ghép thành flip-flop">' +
+        '<circle cx="66" cy="62" r="38" fill="var(--scope-bg)"/>' +
+        '<path d="M34 62 H54 M54 46 V78 M62 42 V82 M62 50 H84 V30 M62 74 H84 V94" fill="none" stroke="#e6edf3" stroke-width="3"/>' +
+        arrow(112) +
+        '<path d="M160 36 H196 A26 26 0 0 1 196 88 H160 Z" fill="var(--scope-bg)"/><circle cx="229" cy="62" r="6" fill="none" stroke="var(--text-muted)" stroke-width="2.5"/>' +
+        '<path d="M146 50 H160 M146 74 H160 M235 62 H246" stroke="var(--text-muted)" stroke-width="3"/>' +
+        '<text x="184" y="67" text-anchor="middle" fill="#e6edf3" font-size="11" ' + mono + '>NAND</text>' +
+        arrow(254) +
+        '<rect x="300" y="28" width="96" height="68" rx="8" fill="var(--scope-bg)" stroke="var(--primary)" stroke-width="3"/>' +
+        '<text x="310" y="52" fill="var(--np-data)" font-size="12" ' + mono + '>D</text><text x="386" y="52" text-anchor="end" fill="var(--np-cs)" font-size="12" ' + mono + '>Q</text>' +
+        '<path d="M300 72 l10 7 l-10 7" fill="none" stroke="var(--np-clk)" stroke-width="2.5"/>' +
+        '<text x="316" y="84" fill="var(--np-clk)" font-size="10" ' + mono + '>CLK</text>' +
+        lab(66, 'transistor') + lab(196, 'cổng logic') + lab(348, 'flip-flop') +
+        '<text x="210" y="146" text-anchor="middle" fill="var(--text-faint)" font-size="10" ' + mono + '>công tắc → phép tính → ô nhớ 1 bit</text></svg>';
     })()
   };
 
